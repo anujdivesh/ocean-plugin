@@ -97,9 +97,15 @@ export const loadOutlook = () =>
     return r.json();
   }));
 
-/** BOM forecast period, e.g. "October 2026 to March 2027" (null if none). */
+/** Forecast months named in the outlook period (e.g. December to March). */
+const PERIOD_MONTHS = 4;
+
+/**
+ * BOM forecast period, its first PERIOD_MONTHS months, e.g. "December 2026 to
+ * March 2027" (null if none).
+ */
 export function outlookPeriod(outlook: Outlook | null | undefined) {
-  const months = outlook?.bom?.months ?? [];
+  const months = (outlook?.bom?.months ?? []).slice(0, PERIOD_MONTHS);
   if (!months.length) return null;
   const label = (m: string) => LONG_MONTH_YEAR.format(dateOf(monthIndex(m)));
   return `${label(months[0].month)} to ${label(months[months.length - 1].month)}`;
