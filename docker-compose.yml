@@ -17,7 +17,7 @@ services:
       - plugin-widget4
       - plugin-widget5
       - plugin-widget11
-      # plugin-widget12 left out: nginx resolves it per request (widget12.conf)
+      # plugin-widget12 and plugin-widget13 left out: nginx resolves them per request (widget12.conf, widget13.conf)
       # - plugin-widget6
       # - plugin-widget7
       # - plugin-widget8
@@ -74,6 +74,12 @@ services:
     expose:
       - "3000"
     container_name: plugin-widget12
+    restart: unless-stopped
+  plugin-widget13:
+    build: ./plugin/widget13
+    expose:
+      - "3000"
+    container_name: plugin-widget13
     restart: unless-stopped
   # plugin-widget6:
   #   build: ./plugin/widget6
