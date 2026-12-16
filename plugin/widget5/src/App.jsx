@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import './App.css';
 import Header from './components/header';
 import ErrorBoundary from './components/ErrorBoundary';
+import AuthGate from './components/AuthGate';
 import './utils/NotificationManager'; // Initialize notification system
 import { initConsoleErrorSuppressor } from './utils/ConsoleErrorSuppressor';
 
@@ -13,11 +14,12 @@ const GPUParticleDemo = lazy(() => import('./pages/GPUParticleDemo'));
 
 function App() {
   useEffect(() => {
-    // Authentication is temporarily disabled for widget 5.
+    // Login is checked by <AuthGate> (off only when REACT_APP_DISABLE_AUTH=true, for dev).
     initConsoleErrorSuppressor();
   }, []);
 
   return (
+    <AuthGate>
     <Router 
       basename={process.env.NODE_ENV === 'development' ? '/' : process.env.PUBLIC_URL}
       future={{
@@ -43,6 +45,7 @@ function App() {
         </Suspense>
       </div>
     </Router>
+    </AuthGate>
   );
 }
 

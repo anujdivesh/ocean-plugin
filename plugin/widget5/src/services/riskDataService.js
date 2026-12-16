@@ -5,6 +5,7 @@ import {
   getRiskThresholdsUrl,
   getRiskThresholdUrl
 } from '../config/riskDataConfig';
+import { getStoredToken } from '../utils/tokenValidator';
 
 // Canonical risk-level color/label maps -- previously duplicated identically in
 // RiskDetailsPanel.jsx and useZarrMap.js (and a third, dead copy in the unused
@@ -240,14 +241,22 @@ export const getRiskThresholdOverride = (pointId) => {
 
 // Persists a point's Minor/Moderate thresholds to zarr-api. Throws on failure —
 // callers should keep their existing localStorage write as an offline fallback.
+// zarr-api only accepts the save from a logged-in plugin user, so the login
+// token (stored by tokenValidator.js) goes with it. The thrown error carries
+// `status`: 401/403 means the user needs to log in (again).
 export const saveRiskThresholdOverride = async (pointId, minor, moderate) => {
+  const headers = { 'Content-Type': 'application/json' };
+  const token = getStoredToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(getRiskThresholdUrl(pointId), {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ minor, moderate })
   });
   if (!response.ok) {
-    throw new Error(`Failed to save risk thresholds: ${response.status} ${response.statusText}`);
+    const error = new Error(`Failed to save risk thresholds: ${response.status} ${response.statusText}`);
+    error.status = response.status;
+    throw error;
   }
   riskThresholdOverridesCache = {
     ...riskThresholdOverridesCache,
