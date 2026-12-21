@@ -1,0 +1,754 @@
+/* Country posts card of the MHEWS impact tracker (CountryPosts.tsx), from mhews-app. */
+
+.posts-card {
+  --fb-blue: #1877f2;
+  --fb-blue-hover: #166fe5;
+  --fb-feed: #f0f2f5;
+  --fb-text: #050505;
+  --fb-secondary: #65676b;
+  --fb-chip: #e4e6eb;
+
+  position: absolute;
+  /* Above the layers bar (z-index 10), below it on screen, clear of the logo */
+  z-index: 11;
+  top: 60px;
+  right: 16px;
+  bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  width: 720px;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.2),
+    0 2px 4px rgba(0, 0, 0, 0.1);
+  color: var(--fb-text);
+  font-size: 16px;
+  line-height: 1.3333;
+}
+
+.posts-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fb-chip);
+  background: #fff;
+}
+
+.posts-card-flag {
+  flex-shrink: 0;
+  /* Fixed height, natural width: flags keep their own proportions (2:1, 3:2...) */
+  width: auto;
+  height: 32px;
+  /* Keeps white-edged flags (Tonga, Palau) from melting into the header */
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.posts-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.posts-card-header h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.posts-card-header p {
+  color: var(--fb-secondary);
+  font-size: 14px;
+}
+
+.post-modal-header button,
+.posts-card-header button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fb-chip);
+  color: var(--fb-secondary);
+  cursor: pointer;
+}
+
+.post-modal-header button:hover,
+.posts-card-header button:hover {
+  background: #d8dadf;
+}
+
+.posts-card-note {
+  padding: 16px;
+  color: var(--fb-secondary);
+}
+
+/* Summary | Posts */
+/* Tabs on the left; the Back button, when shown, on the right of the same row */
+.card-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--fb-chip);
+}
+
+.card-tab-list {
+  display: flex;
+  padding: 8px 0;
+}
+
+/* Two square tabs sharing one outline */
+.card-tab {
+  padding: 4px 14px;
+  border: 1px solid var(--fb-blue);
+  border-radius: 0;
+  background: #fff;
+  color: var(--fb-blue);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.card-tab + .card-tab {
+  margin-left: -1px;
+}
+
+.card-tab:hover {
+  background: #e7f1fe;
+}
+
+/* Selected tab: filled blue with white text */
+.card-tab.active {
+  background: var(--fb-blue);
+  color: #fff;
+}
+
+.card-tab:focus-visible {
+  outline: 2px solid var(--fb-blue);
+  outline-offset: 2px;
+}
+
+.summary-period {
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--fb-chip);
+}
+
+.summary-period-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--fb-secondary);
+  font-size: 14px;
+}
+
+.summary-period-text strong {
+  color: var(--fb-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-period-count {
+  margin-left: auto;
+}
+
+/* Two range inputs stacked on one track; only their thumbs take the pointer */
+.period-slider {
+  position: relative;
+  height: 22px;
+  margin-top: 6px;
+  background: linear-gradient(var(--fb-chip), var(--fb-chip)) center / 100% 4px no-repeat;
+}
+
+/* Chosen stretch of the track; a thumb's centre travels from 8px to 100% - 8px */
+.period-slider::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: calc(8px + var(--from) * (100% - 16px));
+  right: calc(8px + (1 - var(--to)) * (100% - 16px));
+  height: 4px;
+  background: var(--fb-blue);
+}
+
+.period-slider input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  pointer-events: none;
+}
+
+.period-slider input::-webkit-slider-runnable-track {
+  background: none;
+}
+
+.period-slider input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--fb-blue);
+  border-radius: 50%;
+  appearance: none;
+  background: #fff;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.period-slider input::-moz-range-track {
+  background: none;
+}
+
+.period-slider input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--fb-blue);
+  border-radius: 50%;
+  background: #fff;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.period-slider input:focus-visible {
+  outline: none;
+}
+
+.period-slider input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgba(24, 119, 242, 0.3);
+}
+
+.period-ends {
+  display: flex;
+  justify-content: space-between;
+  color: var(--fb-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.posts-table.summary-table th {
+  padding: 6px 10px;
+}
+
+.posts-table.summary-table td {
+  padding: 3px 10px;
+  font-size: 15px;
+  vertical-align: middle;
+}
+
+.posts-table.summary-table .col-rank {
+  width: 36px;
+  color: var(--fb-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.posts-table.summary-table .col-updated {
+  width: 100px;
+  color: var(--fb-secondary);
+  white-space: nowrap;
+}
+
+.posts-table.summary-table .col-support {
+  width: 124px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.support-amount {
+  display: block;
+  font-weight: 600;
+}
+
+.support-none {
+  color: #bcc0c4;
+}
+
+.posts-table.summary-table .col-count {
+  width: 140px;
+}
+
+/* Category that opens the posts list filtered to it */
+.summary-keyword {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--fb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-keyword:hover {
+  color: var(--fb-blue);
+  text-decoration: underline;
+}
+
+.summary-keyword:focus-visible {
+  outline: 2px solid var(--fb-blue);
+  outline-offset: 2px;
+}
+
+/* Bar length and depth of colour both follow the count: pale blue for few, stronger blue for most */
+.summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-bar::before {
+  content: "";
+  width: calc(var(--share) * (100% - 36px));
+  min-width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, #5aa2f0 calc(var(--share) * 100%), #d8e8fb);
+}
+
+/* Shown at the right of the tabs after a category in the summary was clicked */
+/* Bootstrap's btn-warning colours */
+.posts-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 9px;
+  border: 1px solid #ffc107;
+  border-radius: 0;
+  background: #ffc107;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.posts-back-button:hover {
+  border-color: #ffc720;
+  background: #ffca2c;
+}
+
+.posts-back-button:focus-visible {
+  outline: 2px solid #d39e00;
+  outline-offset: 2px;
+}
+
+.posts-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--fb-chip);
+  background: #fff;
+}
+
+.filter-kinds {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.filter-kind {
+  padding: 8px 6px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--fb-secondary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-kind:hover {
+  color: var(--fb-text);
+}
+
+.filter-kind.active {
+  border-bottom-color: var(--fb-blue);
+  color: var(--fb-blue);
+}
+
+.filter-select {
+  /* Width of the chosen option, not the longest one (browsers without support fall back to the max) */
+  field-sizing: content;
+  max-width: 170px;
+  padding: 4px 18px 4px 0;
+  border: 0;
+  appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5L5 6.5l3-3' fill='none' stroke='%2365676b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    right 2px center / 10px no-repeat;
+  color: var(--fb-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.filter-select:hover {
+  color: var(--fb-text);
+}
+
+.filter-kind:focus-visible,
+.filter-select:focus-visible,
+.filter-clear:focus-visible {
+  outline: 2px solid var(--fb-blue);
+  outline-offset: 2px;
+}
+
+.filter-count {
+  display: flex;
+  flex: 1 1 100%;
+  gap: 10px;
+  padding: 2px 0 8px;
+  color: var(--fb-secondary);
+  font-size: 14px;
+}
+
+.filter-clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fb-blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filter-clear:hover {
+  text-decoration: underline;
+}
+
+.posts-scroll {
+  flex: 1;
+  overflow-y: auto;
+  /* Keep column widths steady when a filter makes the scrollbar come and go */
+  scrollbar-gutter: stable;
+  background: #fff;
+}
+
+.posts-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.posts-table th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid #ced0d4;
+  background: #e9ebee;
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+
+.posts-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--fb-chip);
+  vertical-align: top;
+}
+
+/* Vertical rules between columns */
+.posts-table th + th,
+.posts-table td + td {
+  border-left: 1px solid var(--fb-chip);
+}
+
+/* Header labels are black whatever the column's body colour */
+.posts-table th + th {
+  border-left-color: #ced0d4;
+}
+
+.posts-table.summary-table thead th[class] {
+  color: #000;
+}
+
+.posts-table tbody tr:hover {
+  background: #f7f8fa;
+}
+
+.posts-table .col-datetime {
+  width: 124px;
+  padding-left: 16px;
+}
+
+.posts-table .col-status {
+  width: 116px;
+}
+
+.status-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+}
+
+/* A status word no colour is defined for below */
+.status-pill {
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--fb-chip);
+  color: var(--fb-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* Most serious first: red, orange, yellow, then the calmer colours */
+.status-warning {
+  background: #e5202b;
+  color: #fff;
+}
+
+.status-watch {
+  background: #ff7a00;
+  color: #fff;
+}
+
+.status-alert {
+  background: #ffd000;
+  color: #2b2000;
+}
+
+.status-advisory {
+  background: #0a96f5;
+  color: #fff;
+}
+
+.status-forecast {
+  background: #14b866;
+  color: #fff;
+}
+
+.status-declaration {
+  background: #8f3dff;
+  color: #fff;
+}
+
+.status-cancelled {
+  border-color: #b0b3b8;
+  background: #fff;
+  color: #4b4f56;
+}
+
+.status-none {
+  color: #bcc0c4;
+}
+
+.post-modal-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.post-modal-status > span {
+  color: var(--fb-secondary);
+}
+
+.posts-table .col-keywords {
+  width: 184px;
+  padding-right: 16px;
+}
+
+.col-datetime time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.datetime-ago {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.datetime-exact {
+  color: var(--fb-secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-author {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.post-meta {
+  margin-top: 1px;
+  color: var(--fb-secondary);
+  font-size: 14px;
+}
+
+/* "hazard" / "impact" as stored; shown with a capital */
+.post-kind {
+  text-transform: capitalize;
+}
+
+.post-text {
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.post-actions:empty {
+  display: none;
+}
+
+.post-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.post-action:hover {
+  text-decoration: underline;
+}
+
+/* "More information" / "Less information": a plain underlined link */
+.post-action-more {
+  color: var(--fb-blue);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.post-action-link {
+  color: var(--fb-blue);
+}
+
+.post-action:focus-visible,
+.post-modal-header button:focus-visible,
+.posts-card-header button:focus-visible {
+  outline: 2px solid var(--fb-blue);
+  outline-offset: 2px;
+}
+
+.post-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  padding-top: 2px;
+  list-style: none;
+}
+
+/* Keyword pills, all in Facebook's primary button blue */
+.post-pill {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 3px 10px;
+  border-radius: 999px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--fb-blue);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* "More information" popup: one post in full */
+.post-modal {
+  /* The global reset zeroes margins; auto centres the dialog again */
+  margin: auto;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.2),
+    0 2px 4px rgba(0, 0, 0, 0.1);
+  color: var(--fb-text);
+}
+
+/* Only while open: a display value on the bare dialog would show it when closed */
+.post-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.post-modal::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.post-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--fb-chip);
+}
+
+.post-modal-header .post-author {
+  font-size: 17px;
+}
+
+.post-modal-body {
+  flex: 1;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+
+.post-modal-body .post-pills {
+  margin-bottom: 12px;
+}
+
+.post-modal-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.post-modal-footer {
+  margin-top: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--fb-chip);
+}
+
+/* Narrow screens: hide the keywords column */
+@media (max-width: 640px) {
+  .posts-table .col-keywords {
+    display: none;
+  }
+}
+

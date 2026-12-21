@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { nearestTime, seasonLabel, type TimeStep } from "@/lib/time";
 import styles from "./LayerCard.module.css";
 
@@ -69,6 +69,8 @@ type Props = {
   autoplay?: boolean;
   /** Where playback loops back to after the last timestep (default: the first). */
   loopStart?: string | null;
+  /** More content at the bottom of the expanded card, e.g. a link. */
+  children?: ReactNode;
 };
 
 /** Workbench card for one layer: on/off, collapse, time picker and legend. */
@@ -90,6 +92,7 @@ export default function LayerCard({
   frameReady = true,
   autoplay = false,
   loopStart,
+  children,
 }: Props) {
   const [expanded, setExpanded] = useState(visible);
 
@@ -197,6 +200,7 @@ export default function LayerCard({
               ))}
             </ul>
           )}
+          {children}
         </>
       )}
     </section>

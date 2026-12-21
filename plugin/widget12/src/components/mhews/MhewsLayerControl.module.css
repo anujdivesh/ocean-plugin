@@ -1,0 +1,10 @@
+.login {
+  align-self: flex-start;
+  color: #1877f2;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login:hover {
+  text-decoration: underline;
+}

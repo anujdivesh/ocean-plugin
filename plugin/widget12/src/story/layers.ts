@@ -34,19 +34,12 @@ export type StoryLayer = {
   | {
       id: string;
       /**
-       * Countries' EEZs shaded by a status from `config` (its
-       * `layers[layerKey]`), over the shapes in public/pacific-eez.json.
+       * MHEWS impact tracker: countries' EEZs shaded by their most recent post
+       * in the MHEWS impact database (via /api/mhews); clicking one opens its
+       * posts, and the card links to the database's admin to log in.
        */
-      kind: "eez";
-      /** Shown until the config loads (then its layer title is used). */
+      kind: "mhews";
       title: string;
-      /**
-       * Public JSON with the layer: "/drought.json" (drought status, edited by
-       * hand) or "/enso-impacts.json" (impact themes from the Pacific Hazards
-       * & Impacts register). Defaults to "/drought.json".
-       */
-      config?: string;
-      layerKey: string;
     }
   | {
       id: string;
@@ -489,50 +482,11 @@ export const STORY_LAYERS: StoryLayer[] = [
       ),
     ],
   },
-  // Impact: countries under a state of emergency (public/drought.json).
+  // Impact: posts from the MHEWS impact database, by country.
   {
-    id: "state-of-emergency",
+    id: "mhews-impact",
     group: "impact",
-    kind: "eez",
-    title: "State of Emergency",
-    layerKey: "emergency",
+    kind: "mhews",
+    title: "MHEWS Impact Tracker",
   },
-  // Impact: EEZs shaded by drought status (public/drought.json).
-  {
-    id: "drought-meteorological",
-    group: "impact",
-    kind: "eez",
-    title: "Meteorological Drought",
-    layerKey: "meteorological",
-  },
-  {
-    id: "drought-agricultural",
-    group: "impact",
-    kind: "eez",
-    title: "Agricultural Drought",
-    layerKey: "agricultural",
-  },
-  // Impact themes: EEZs shaded by what the Pacific Hazards & Impacts register
-  // reports (public/enso-impacts.json).
-  ...(
-    [
-      ["water", "Water Shortages"],
-      ["food", "Food & Agriculture"],
-      ["fire", "Wildfires & Haze"],
-      ["fishkill", "Fish Kills & Algal Blooms"],
-      ["fisheries", "Tuna & Fisheries"],
-      ["marine", "Coral Bleaching & Marine Heat"],
-      ["health", "Health & Disease"],
-      ["flood", "Heavy Rain & Coastal Flooding"],
-    ] as const
-  ).map(
-    ([layerKey, title]): StoryLayer => ({
-      id: `impact-${layerKey}`,
-      group: "impact",
-      kind: "eez",
-      title,
-      config: "/enso-impacts.json",
-      layerKey,
-    }),
-  ),
 ];

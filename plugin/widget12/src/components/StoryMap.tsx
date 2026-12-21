@@ -27,7 +27,8 @@ import EnsoGauge, {
 } from "./EnsoGauge";
 import MapView from "./MapView";
 import NinoOutlook, { loadOutlook, outlookPeriod } from "./NinoOutlook";
-import EezLayerControl from "./EezLayerControl";
+import MhewsLayerControl, { type MhewsCountry } from "./mhews/MhewsLayerControl";
+import CountryPosts from "./mhews/CountryPosts";
 import TideGaugeLayerControl from "./TideGaugeLayerControl";
 import TideGaugePanel from "./TideGaugePanel";
 import Workbench from "./Workbench";
@@ -228,6 +229,11 @@ export default function StoryMap() {
   const tidePanel = STORY_LAYERS.some(
     (l) => l.kind === "tideGauge" && visibleLayers.includes(l.id),
   );
+  // MHEWS impact tracker: the country whose posts are open, while the layer is on.
+  const [mhewsCountry, setMhewsCountry] = useState<MhewsCountry | null>(null);
+  const mhewsOn = STORY_LAYERS.some(
+    (l) => l.kind === "mhews" && visibleLayers.includes(l.id),
+  );
   const besideSide = [
     sidePanel && styles.besideSidePanel,
     tidePanel && styles.besideLeftPanel,
@@ -389,6 +395,14 @@ export default function StoryMap() {
       {ensoLayer && <EnsoGauge time={layerTimes[ensoLayer.id] ?? null} />}
       {outlookCard && <NinoOutlook />}
       {tidePanel && <TideGaugePanel station={tideStation} />}
+      {mhewsOn && mhewsCountry && (
+        <CountryPosts
+          key={mhewsCountry.iso}
+          iso={mhewsCountry.iso}
+          name={mhewsCountry.name}
+          onClose={() => setMhewsCountry(null)}
+        />
+      )}
       {mapLoading && (
         <div
           className={styles.mapLoading}
@@ -430,17 +444,17 @@ export default function StoryMap() {
                   autoplay: animating && !!chapter?.layers.includes(layer.id),
                   radioGroup: LAYER_RADIO_GROUP,
                 };
-                if (layer.kind === "eez") {
+                if (layer.kind === "mhews") {
                   return (
-                    <EezLayerControl
+                    <MhewsLayerControl
                       key={layer.id}
                       map={map}
                       title={layer.title}
-                      config={layer.config}
-                      layerKey={layer.layerKey}
                       visible={common.visible}
                       onVisibleChange={common.onVisibleChange}
                       radioGroup={common.radioGroup}
+                      selected={mhewsCountry?.iso ?? null}
+                      onSelect={setMhewsCountry}
                     />
                   );
                 }
