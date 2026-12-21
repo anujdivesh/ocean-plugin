@@ -11,7 +11,7 @@ export const LAYER_GROUPS = [
   { id: "climatology", title: "ENSO – Climatology" },
   { id: "current", title: "ENSO – Current Conditions" },
   { id: "outlook", title: "ENSO – Outlook" },
-  { id: "impact", title: "ENSO – Impact" },
+  { id: "impact", title: "ENSO – Impact and Warning Tracker" },
 ] as const;
 
 export type LayerGroupId = (typeof LAYER_GROUPS)[number]["id"];
@@ -487,6 +487,6 @@ export const STORY_LAYERS: StoryLayer[] = [
     id: "mhews-impact",
     group: "impact",
     kind: "mhews",
-    title: "MHEWS Impact Tracker",
+    title: "ENSO – Impact and Warning Tracker",
   },
 ];

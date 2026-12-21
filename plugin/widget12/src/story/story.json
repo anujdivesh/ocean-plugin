@@ -186,7 +186,7 @@
   "explore": [
     {
       "id": "impact",
-      "title": "ENSO – Impact",
+      "title": "ENSO – Impact and Warning Tracker",
       "description": "Latest hazard and impact posts for each Pacific Island country from the MHEWS impact database, with warnings and alerts from the last 24 hours highlighted.",
       "layers": ["mhews-impact"]
     }
