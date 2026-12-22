@@ -7,18 +7,14 @@ export type CountryStatus = {
   name: string;
   /** UTC time of the most recent post tagged with this country, or null if it has none */
   latestPostAt: string | null;
-  /** UTC time of the most recent post with a warning-type status (see WARNING_STATUSES), or null */
-  latestWarningAt: string | null;
+  /** UTC time of the most recent hazard post, or null */
+  latestHazardAt: string | null;
+  /** UTC time of the most recent impact post, or null */
+  latestImpactAt: string | null;
 };
 
-/** Statuses that make a country stand out on the map; Forecast and Cancelled do not. */
-export const WARNING_STATUSES: ReadonlySet<string> = new Set([
-  "Alert",
-  "Advisory",
-  "Declaration",
-  "Warning",
-  "Watch",
-]);
+/** The two kinds of post; the map has a tracker for each */
+export type Classification = "hazard" | "impact";
 
 export type CountryStatusResponse = {
   countries: CountryStatus[];
@@ -35,7 +31,7 @@ export type CountryPost = {
   id: number;
   url: string;
   author: string;
-  classification: "hazard" | "impact";
+  classification: Classification;
   text: string;
   /** Categories, then hazard and impact categories and keywords; each label appears once */
   tags: PostTag[];
@@ -117,33 +113,40 @@ export const RECENCY_CLASSES = [
   { label: "Older than 72 hours", maxAgeHours: Infinity, color: "#ead6b5" },
 ] as const;
 
-export type RecencyClass = (typeof RECENCY_CLASSES)[number];
+/** The same classes for the impact tracker, on a purple ramp so the two maps are not mistaken */
+export const IMPACT_RECENCY_CLASSES = [
+  { label: "Last 24 hours", maxAgeHours: 24, color: "#54278f" },
+  { label: "24–48 hours ago", maxAgeHours: 48, color: "#806bb1" },
+  { label: "48–72 hours ago", maxAgeHours: 72, color: "#b0a4d0" },
+  { label: "Older than 72 hours", maxAgeHours: Infinity, color: "#dcd8ec" },
+] as const;
 
-export function recencyClass(publishedAt: string, now: number): RecencyClass {
+type RecencyClasses = typeof RECENCY_CLASSES | typeof IMPACT_RECENCY_CLASSES;
+
+function recencyColor(classes: RecencyClasses, publishedAt: string, now: number): string {
   const ageHours = (now - Date.parse(publishedAt)) / HOUR_MS;
-  return RECENCY_CLASSES.find((c) => ageHours < c.maxAgeHours) ?? RECENCY_CLASSES[3];
+  return (classes.find((c) => ageHours < c.maxAgeHours) ?? classes[3]).color;
 }
 
-export function recencyColor(publishedAt: string, now: number): string {
-  return recencyClass(publishedAt, now).color;
-}
+/** When the country's most recent post of that kind was published, or null if it has none */
+export const latestAt = (country: CountryStatus, classification: Classification) =>
+  classification === "hazard" ? country.latestHazardAt : country.latestImpactAt;
 
-/** A warning, watch, alert, advisory or declaration posted in the last 24 hours; shown above the ramp. */
-export const WARNING_CLASS = {
-  label: "Last 24 hours + warning/alert",
-  maxAgeHours: 24,
-  color: "#f08a8a",
-} as const;
+/** Legend of a tracker, in the order drawn */
+export const legendClasses = (classification: Classification) =>
+  classification === "hazard" ? RECENCY_CLASSES : IMPACT_RECENCY_CLASSES;
 
-/** Light red if the country has a warning-type post under 24 hours old, else by its latest post. */
-export function countryColor(country: CountryStatus, now: number): string | null {
-  if (
-    country.latestWarningAt &&
-    (now - Date.parse(country.latestWarningAt)) / HOUR_MS < WARNING_CLASS.maxAgeHours
-  ) {
-    return WARNING_CLASS.color;
-  }
-  return country.latestPostAt ? recencyColor(country.latestPostAt, now) : null;
+/**
+ * A country's colour on a tracker, by how recent its latest post of that kind is (hazard posts
+ * on the warning tracker), or null if it has none.
+ */
+export function countryColor(
+  country: CountryStatus,
+  classification: Classification,
+  now: number,
+): string | null {
+  const latest = latestAt(country, classification);
+  return latest ? recencyColor(legendClasses(classification), latest, now) : null;
 }
 
 /** Relative time in words: "Just now", "12 minutes ago", "5 hours ago", "1 day ago" */

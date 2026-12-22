@@ -1,4 +1,3 @@
-import { WARNING_STATUSES } from "@/lib/mhews/countryStatus";
 import type { CountryPost, CountryStatus, PostTag } from "@/lib/mhews/countryStatus";
 
 // Server-side client for the MHEWS impact database. It sends no CORS headers, so the
@@ -168,16 +167,19 @@ async function load(): Promise<ImpactData> {
   }
 
   return {
-    countries: tracked.map((c) => ({
-      iso: c.short_name,
-      name: c.long_name,
-      latestPostAt: postsByCountry.get(c.short_name)![0]?.publishedAt ?? null,
-      latestWarningAt:
-        postsByCountry
-          .get(c.short_name)!
-          .find((post) => post.status.some((word) => WARNING_STATUSES.has(word)))?.publishedAt ??
-        null,
-    })),
+    countries: tracked.map((c) => {
+      // Newest first, so the first match is the latest
+      const posts = postsByCountry.get(c.short_name)!;
+      return {
+        iso: c.short_name,
+        name: c.long_name,
+        latestPostAt: posts[0]?.publishedAt ?? null,
+        latestHazardAt:
+          posts.find((post) => post.classification === "hazard")?.publishedAt ?? null,
+        latestImpactAt:
+          posts.find((post) => post.classification === "impact")?.publishedAt ?? null,
+      };
+    }),
     postsByCountry,
   };
 }

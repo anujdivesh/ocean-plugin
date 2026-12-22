@@ -9,8 +9,9 @@
   --fb-chip: #e4e6eb;
 
   position: absolute;
-  /* Above the layers bar (z-index 10), below it on screen, clear of the logo */
-  z-index: 11;
+  /* On top of everything on the map, the story dock and cards (z-index 15) included, so
+     none of the table is covered; clear of the logo */
+  z-index: 30;
   top: 60px;
   right: 16px;
   bottom: 64px;
@@ -357,36 +358,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
-  padding: 10px 16px 0;
+  padding: 10px 16px 8px;
   border-bottom: 1px solid var(--fb-chip);
   background: #fff;
 }
 
-.filter-kinds {
-  display: flex;
-  gap: 4px;
-  margin-right: auto;
-}
-
-.filter-kind {
-  padding: 8px 6px 7px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--fb-secondary);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.filter-kind:hover {
-  color: var(--fb-text);
-}
-
-.filter-kind.active {
-  border-bottom-color: var(--fb-blue);
-  color: var(--fb-blue);
+/* The filters sit at the right of the bar */
+.posts-filters > .filter-select:first-child {
+  margin-left: auto;
 }
 
 .filter-select {
@@ -410,7 +389,6 @@
   color: var(--fb-text);
 }
 
-.filter-kind:focus-visible,
 .filter-select:focus-visible,
 .filter-clear:focus-visible {
   outline: 2px solid var(--fb-blue);
@@ -421,7 +399,7 @@
   display: flex;
   flex: 1 1 100%;
   gap: 10px;
-  padding: 2px 0 8px;
+  padding: 2px 0 0;
   color: var(--fb-secondary);
   font-size: 14px;
 }
@@ -611,6 +589,36 @@
   margin-top: 1px;
   color: var(--fb-secondary);
   font-size: 14px;
+}
+
+/* Amounts of support a post mentions, as added up in the summary's Support column */
+.post-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-top: 8px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.post-support-label {
+  color: var(--fb-secondary);
+  font-size: 14px;
+}
+
+.post-support-amount {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.post-support-note {
+  color: var(--fb-secondary);
+  font-size: 13px;
+}
+
+.post-modal-body .post-support {
+  margin: 0 0 12px;
 }
 
 /* "hazard" / "impact" as stored; shown with a capital */

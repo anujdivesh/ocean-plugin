@@ -229,11 +229,13 @@ export default function StoryMap() {
   const tidePanel = STORY_LAYERS.some(
     (l) => l.kind === "tideGauge" && visibleLayers.includes(l.id),
   );
-  // MHEWS impact tracker: the country whose posts are open, while the layer is on.
+  // MHEWS trackers: the country whose posts are open, while one of them is on.
   const [mhewsCountry, setMhewsCountry] = useState<MhewsCountry | null>(null);
-  const mhewsOn = STORY_LAYERS.some(
+  const mhewsLayer = STORY_LAYERS.find(
     (l) => l.kind === "mhews" && visibleLayers.includes(l.id),
   );
+  const mhewsClassification =
+    mhewsLayer?.kind === "mhews" ? mhewsLayer.classification : null;
   const besideSide = [
     sidePanel && styles.besideSidePanel,
     tidePanel && styles.besideLeftPanel,
@@ -395,9 +397,11 @@ export default function StoryMap() {
       {ensoLayer && <EnsoGauge time={layerTimes[ensoLayer.id] ?? null} />}
       {outlookCard && <NinoOutlook />}
       {tidePanel && <TideGaugePanel station={tideStation} />}
-      {mhewsOn && mhewsCountry && (
+      {mhewsClassification && mhewsCountry && (
         <CountryPosts
-          key={mhewsCountry.iso}
+          // Reopens on the other tab when the reader switches tracker
+          key={`${mhewsCountry.iso} ${mhewsClassification}`}
+          classification={mhewsClassification}
           iso={mhewsCountry.iso}
           name={mhewsCountry.name}
           onClose={() => setMhewsCountry(null)}
@@ -450,6 +454,7 @@ export default function StoryMap() {
                       key={layer.id}
                       map={map}
                       title={layer.title}
+                      classification={layer.classification}
                       visible={common.visible}
                       onVisibleChange={common.onVisibleChange}
                       radioGroup={common.radioGroup}

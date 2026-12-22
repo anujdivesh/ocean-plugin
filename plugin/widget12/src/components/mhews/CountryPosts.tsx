@@ -7,12 +7,14 @@ import { withBasePath } from "@/lib/basePath";
 import "./mhews.css";
 import { flagUrl, hashtag, timeAgo } from "@/lib/mhews/countryStatus";
 import type { CountryPost, CountryPostsResponse } from "@/lib/mhews/countryStatus";
-import { formatMoney, supportTotals } from "@/lib/mhews/money";
+import { formatMoney, repeatedPostIds, supportIn, supportTotals } from "@/lib/mhews/money";
 import type { SupportTotal } from "@/lib/mhews/money";
 
 type Props = {
   iso: string;
   name: string;
+  /** Kind of post the tracker that opened the card maps; the card opens on that tab */
+  classification: CountryPost["classification"];
   onClose: () => void;
 };
 
@@ -61,6 +63,30 @@ function Flag({ src }: { src: string }) {
 
 type PostProps = { post: CountryPost; now: number };
 
+/**
+ * The amounts of support a post mentions: the ones the summary's Support column adds up.
+ * `repeated` marks a post whose announcement an earlier post already gave, which the summary
+ * does not add again.
+ */
+function PostSupport({ post, repeated }: { post: CountryPost; repeated: boolean }) {
+  const amounts = useMemo(() => supportIn(post.text), [post.text]);
+  // Money is support for impacts; warnings (hazard posts) show none, here or in the summary
+  if (post.classification !== "impact" || amounts.length === 0) return null;
+  return (
+    <p className="post-support">
+      <span className="post-support-label">Response</span>
+      {amounts.map(({ currency, amount }) => (
+        <span key={`${currency} ${amount}`} className="post-support-amount">
+          {formatMoney(currency, amount)}
+        </span>
+      ))}
+      {repeated && (
+        <span className="post-support-note">Repeated post: counted once in the summary</span>
+      )}
+    </p>
+  );
+}
+
 /** Status words as pills, each coloured by its level (see .status-* in globals.css) */
 function StatusPills({ status }: { status: string[] }) {
   return (
@@ -79,8 +105,9 @@ function PostModal({
   post,
   now,
   flag,
+  repeated,
   onClose,
-}: PostProps & { flag: string | null; onClose: () => void }) {
+}: PostProps & { flag: string | null; repeated: boolean; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   // showModal() puts the dialog above the whole page and traps focus; Escape closes it
@@ -129,6 +156,7 @@ function PostModal({
             ))}
           </ul>
         )}
+        <PostSupport post={post} repeated={repeated} />
         <p className="post-modal-text">{post.text}</p>
       </div>
       <footer className="post-actions post-modal-footer">
@@ -145,7 +173,12 @@ function PostModal({
   );
 }
 
-function PostRow({ post, now, onOpen }: PostProps & { onOpen: () => void }) {
+function PostRow({
+  post,
+  now,
+  repeated,
+  onOpen,
+}: PostProps & { repeated: boolean; onOpen: () => void }) {
   return (
     <tr>
       <td className="col-datetime">
@@ -157,6 +190,7 @@ function PostRow({ post, now, onOpen }: PostProps & { onOpen: () => void }) {
       <td className="col-post">
         <p className="post-author">{post.author}</p>
         <p className="post-meta post-kind">{post.classification}</p>
+        <PostSupport post={post} repeated={repeated} />
         <p className="post-text">{post.text}</p>
         <div className="post-actions">
           <button
@@ -190,13 +224,19 @@ function PostRow({ post, now, onOpen }: PostProps & { onOpen: () => void }) {
   );
 }
 
-type Kind = "all" | CountryPost["classification"];
+/** A summary of the opening tracker's kind of post, then the posts themselves */
+type Tab = "summary" | "posts";
 
-const KINDS: { value: Kind; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "hazard", label: "Hazard" },
-  { value: "impact", label: "Impact" },
+const TABS: { value: Tab; label: string }[] = [
+  { value: "summary", label: "Summary" },
+  { value: "posts", label: "Posts" },
 ];
+
+/** What each kind of post is called on the card: hazard posts are the warning tracker's */
+const KIND_NAMES: Record<CountryPost["classification"], string> = {
+  hazard: "warning",
+  impact: "impact",
+};
 
 const TIME_RANGES = [
   { hours: 0, label: "Any time" },
@@ -228,21 +268,33 @@ const dayLabel = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 
 
 type Period = [from: number, to: number];
 
-/** High-level view: posts per hazard or impact category in the chosen period, most recently used first. */
+/**
+ * High-level view of the hazard posts or of the impact posts: posts per category in the chosen
+ * period, most recently used first. The period slider spans all the country's posts, so it
+ * reads the same on both tabs.
+ */
 function Summary({
   posts,
+  classification,
   now,
   period,
   onPeriodChange,
   onCategory,
 }: {
   posts: CountryPost[];
+  /** Only posts of this kind are counted */
+  classification: CountryPost["classification"];
   now: number;
   period: Period | null;
   onPeriodChange: (period: Period | null) => void;
   /** Called with a category's name when it is clicked */
   onCategory: (category: string) => void;
 }) {
+  // Money is support for impacts; the warning summary has no Support column
+  const withSupport = classification === "impact";
+  // The warning summary always covers every warning post: it has no period to pick. The card
+  // remounts per tracker, so no period chosen on the impact summary carries over to it.
+  const withPeriod = classification === "impact";
   // Posts arrive newest first, so the ends of the list are the ends of the slider (whole UTC days)
   const minDay = dayOf(posts[posts.length - 1].publishedAt);
   const maxDay = dayOf(posts[0].publishedAt);
@@ -256,6 +308,7 @@ function Summary({
     >();
     const inPeriod: CountryPost[] = [];
     for (const post of posts) {
+      if (post.classification !== classification) continue;
       const day = dayOf(post.publishedAt);
       if (day < from || day > to) continue;
       inPeriod.push(post);
@@ -282,62 +335,66 @@ function Summary({
         a[0].localeCompare(b[0]),
     );
     return { rows, postCount: inPeriod.length };
-  }, [posts, from, to]);
+  }, [posts, classification, from, to]);
   const highest = Math.max(0, ...rows.map(([, row]) => row.count));
 
   const fraction = (day: number) => (span ? (day - minDay) / span : 0);
 
   return (
     <>
-      <div className="summary-period">
-        <p className="summary-period-text">
-          <span>Period</span>
-          <strong>
-            {dayLabel(from)} to {dayLabel(to)}
-          </strong>
-          <span className="summary-period-count">
-            {postCount} {postCount === 1 ? "post" : "posts"}
-          </span>
-        </p>
-        {span > 0 && (
-          <>
-            <div
-              className="period-slider"
-              style={{ "--from": fraction(from), "--to": fraction(to) } as CSSProperties}
-            >
-              <input
-                type="range"
-                aria-label="Period start"
-                min={minDay}
-                max={maxDay}
-                value={from}
-                onChange={(event) => onPeriodChange([Math.min(Number(event.target.value), to), to])}
-              />
-              <input
-                type="range"
-                aria-label="Period end"
-                min={minDay}
-                max={maxDay}
-                value={to}
-                onChange={(event) =>
-                  onPeriodChange([from, Math.max(Number(event.target.value), from)])
-                }
-              />
-            </div>
-            <p className="period-ends">
-              <span>{dayLabel(minDay)}</span>
-              {period && (
-                <button type="button" className="filter-clear" onClick={() => onPeriodChange(null)}>
-                  Whole period
-                </button>
-              )}
-              <span>{dayLabel(maxDay)}</span>
-            </p>
-          </>
-        )}
-      </div>
+      {withPeriod && (
+        <div className="summary-period">
+          <p className="summary-period-text">
+            <span>Period</span>
+            <strong>
+              {dayLabel(from)} to {dayLabel(to)}
+            </strong>
+            <span className="summary-period-count">
+              {postCount} {postCount === 1 ? "post" : "posts"}
+            </span>
+          </p>
+          {span > 0 && (
+            <>
+              <div
+                className="period-slider"
+                style={{ "--from": fraction(from), "--to": fraction(to) } as CSSProperties}
+              >
+                <input
+                  type="range"
+                  aria-label="Period start"
+                  min={minDay}
+                  max={maxDay}
+                  value={from}
+                  onChange={(event) => onPeriodChange([Math.min(Number(event.target.value), to), to])}
+                />
+                <input
+                  type="range"
+                  aria-label="Period end"
+                  min={minDay}
+                  max={maxDay}
+                  value={to}
+                  onChange={(event) =>
+                    onPeriodChange([from, Math.max(Number(event.target.value), from)])
+                  }
+                />
+              </div>
+              <p className="period-ends">
+                <span>{dayLabel(minDay)}</span>
+                {period && (
+                  <button type="button" className="filter-clear" onClick={() => onPeriodChange(null)}>
+                    Whole period
+                  </button>
+                )}
+                <span>{dayLabel(maxDay)}</span>
+              </p>
+            </>
+          )}
+        </div>
+      )}
       {rows.length === 0 ? (
-        <p className="posts-card-note">No posts in this period.</p>
+        <p className="posts-card-note">
+          No {KIND_NAMES[classification]} posts{withPeriod && " in this period"}.
+        </p>
       ) : (
         <div className="posts-scroll">
           <table className="posts-table summary-table">
@@ -350,9 +407,11 @@ function Summary({
                 <th scope="col" className="col-updated">
                   Updated
                 </th>
-                <th scope="col" className="col-support">
-                  Support
-                </th>
+                {withSupport && (
+                  <th scope="col" className="col-support">
+                    Response
+                  </th>
+                )}
                 <th scope="col" className="col-count">
                   Posts
                 </th>
@@ -375,17 +434,19 @@ function Summary({
                   <td className="col-updated" title={exactTime(latest)}>
                     {timeAgo(latest, now)}
                   </td>
-                  <td className="col-support">
-                    {money.length === 0 ? (
-                      <span className="support-none">–</span>
-                    ) : (
-                      money.map(({ currency, total }) => (
-                        <span key={currency} className="support-amount">
-                          {formatMoney(currency, total)}
-                        </span>
-                      ))
-                    )}
-                  </td>
+                  {withSupport && (
+                    <td className="col-support">
+                      {money.length === 0 ? (
+                        <span className="support-none">–</span>
+                      ) : (
+                        money.map(({ currency, total }) => (
+                          <span key={currency} className="support-amount">
+                            {formatMoney(currency, total)}
+                          </span>
+                        ))
+                      )}
+                    </td>
+                  )}
                   <td className="col-count">
                     <span
                       className="summary-bar"
@@ -405,29 +466,27 @@ function Summary({
 }
 
 /** Card listing one country's posts, newest first. Mount with key={iso} so it reloads per country. */
-export default function CountryPosts({ iso, name, onClose }: Props) {
+export default function CountryPosts({ iso, name, classification, onClose }: Props) {
   const [posts, setPosts] = useState<CountryPost[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const flag = flagUrl(iso);
   const [openPost, setOpenPost] = useState<CountryPost | null>(null);
 
-  const [tab, setTab] = useState<"summary" | "posts">("summary");
-  // Set when the summary opened the posts list; while that filter is on, offer a way back
+  const [tab, setTab] = useState<Tab>("summary");
+  // The summary tab that opened the posts list; while that filter is on, offer a way back to it
   const [fromSummary, setFromSummary] = useState(false);
   const [period, setPeriod] = useState<Period | null>(null);
 
-  const [kind, setKind] = useState<Kind>("all");
   const [rangeHours, setRangeHours] = useState(0);
   const [keyword, setKeyword] = useState("");
   const [status, setStatus] = useState("");
   // Hazard or impact category picked in the summary table
   const [category, setCategory] = useState("");
   const filtersActive =
-    kind !== "all" || rangeHours > 0 || keyword !== "" || status !== "" || category !== "";
+    rangeHours > 0 || keyword !== "" || status !== "" || category !== "";
 
   function clearFilters() {
-    setKind("all");
     setRangeHours(0);
     setKeyword("");
     setStatus("");
@@ -453,16 +512,18 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, [posts]);
 
+  // Posts that repeat an earlier announcement; their money is not added to the summary again
+  const repeats = useMemo(() => repeatedPostIds(posts ?? []), [posts]);
+
   const visiblePosts = useMemo(() => {
     return (posts ?? []).filter(
       (post) =>
-        (kind === "all" || post.classification === kind) &&
         (!rangeHours || now - Date.parse(post.publishedAt) < rangeHours * 3_600_000) &&
         (!keyword || post.tags.some((tag) => tag.label === keyword)) &&
         (!status || post.status.includes(status)) &&
         (!category || post.hazardImpactCategories.includes(category)),
     );
-  }, [posts, kind, rangeHours, keyword, status, category, now]);
+  }, [posts, rangeHours, keyword, status, category, now]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -471,14 +532,15 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.json() as Promise<CountryPostsResponse>;
       })
-      .then((data) => setPosts(data.posts))
+      // The card is for one tracker: only its kind of post, in the header, summary and list alike
+      .then((data) => setPosts(data.posts.filter((post) => post.classification === classification)))
       .catch((error) => {
         if (controller.signal.aborted) return;
         console.error(`Failed to load posts for ${iso}`, error);
         setFailed(true);
       });
     return () => controller.abort();
-  }, [iso]);
+  }, [iso, classification]);
 
   // Keep the times current while the card stays open
   useEffect(() => {
@@ -494,7 +556,7 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
           <h2>{name}</h2>
           {posts && (
             <p>
-              {posts.length} {posts.length === 1 ? "post" : "posts"}
+              {posts.length} {KIND_NAMES[classification]} {posts.length === 1 ? "post" : "posts"}
               {posts[0] && <> · latest {timeAgo(posts[0].publishedAt, now)}</>}
             </p>
           )}
@@ -510,12 +572,12 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
       ) : !posts ? (
         <p className="posts-card-note">Loading…</p>
       ) : posts.length === 0 ? (
-        <p className="posts-card-note">No posts for this country yet</p>
+        <p className="posts-card-note">No {KIND_NAMES[classification]} posts for this country yet</p>
       ) : (
         <>
           <div className="card-tabs">
             <div className="card-tab-list" role="tablist">
-              {(["summary", "posts"] as const).map((value) => (
+              {TABS.map(({ value, label }) => (
                 <button
                   key={value}
                   type="button"
@@ -524,7 +586,7 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
                   className={tab === value ? "card-tab active" : "card-tab"}
                   onClick={() => setTab(value)}
                 >
-                  {value === "summary" ? "Summary" : "Posts"}
+                  {label}
                 </button>
               ))}
             </div>
@@ -545,6 +607,7 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
           {tab === "summary" ? (
             <Summary
               posts={posts}
+              classification={classification}
               now={now}
               period={period}
               onPeriodChange={setPeriod}
@@ -559,19 +622,6 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
           ) : (
             <>
               <div className="posts-filters" role="group" aria-label="Filter posts">
-                <div className="filter-kinds" role="group" aria-label="Type">
-                  {KINDS.map(({ value, label }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={kind === value ? "filter-kind active" : "filter-kind"}
-                      aria-pressed={kind === value}
-                      onClick={() => setKind(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
                 <select
                   className="filter-select"
                   aria-label="Status"
@@ -651,6 +701,7 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
                           key={post.id}
                           post={post}
                           now={now}
+                          repeated={repeats.has(post.id)}
                           onOpen={() => setOpenPost(post)}
                         />
                       ))}
@@ -668,6 +719,7 @@ export default function CountryPosts({ iso, name, onClose }: Props) {
           post={openPost}
           now={now}
           flag={flag}
+          repeated={repeats.has(openPost.id)}
           onClose={() => setOpenPost(null)}
         />
       )}

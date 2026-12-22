@@ -34,12 +34,14 @@ export type StoryLayer = {
   | {
       id: string;
       /**
-       * MHEWS impact tracker: countries' EEZs shaded by their most recent post
-       * in the MHEWS impact database (via /api/mhews); clicking one opens its
-       * posts, and the card links to the database's admin to log in.
+       * MHEWS tracker: countries' EEZs shaded by their most recent post of one
+       * kind in the MHEWS impact database (via /api/mhews); clicking one opens
+       * its posts, and the card links to the database's admin to log in.
        */
       kind: "mhews";
       title: string;
+      /** Posts it maps: "hazard" for the warning tracker, "impact" for the impact tracker. */
+      classification: "hazard" | "impact";
     }
   | {
       id: string;
@@ -482,11 +484,20 @@ export const STORY_LAYERS: StoryLayer[] = [
       ),
     ],
   },
-  // Impact: posts from the MHEWS impact database, by country.
+  // Posts from the MHEWS impact database, by country: one tracker for hazard
+  // posts (warnings) and one for impact posts.
+  {
+    id: "mhews-warning",
+    group: "impact",
+    kind: "mhews",
+    title: "ENSO – Warning Tracker",
+    classification: "hazard",
+  },
   {
     id: "mhews-impact",
     group: "impact",
     kind: "mhews",
-    title: "ENSO – Impact and Warning Tracker",
+    title: "ENSO – Impact Tracker",
+    classification: "impact",
   },
 ];

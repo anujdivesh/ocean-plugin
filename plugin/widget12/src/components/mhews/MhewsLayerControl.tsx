@@ -9,44 +9,42 @@ import type {
 import { withBasePath } from "@/lib/basePath";
 import { DATA_BEFORE_ID } from "@/lib/referenceLayers";
 import {
-  RECENCY_CLASSES,
-  WARNING_CLASS,
   countryColor,
   iso2,
+  latestAt,
+  legendClasses,
+  type Classification,
   type CountryStatus,
   type CountryStatusResponse,
 } from "@/lib/mhews/countryStatus";
 import LayerCard from "../LayerCard";
 import styles from "./MhewsLayerControl.module.css";
 
-// MHEWS impact tracker: each country's EEZ (public/pacific-eez.json) shaded by
-// its most recent post in the MHEWS impact database, light red while it has a
-// warning-type post from the last 24 hours. Clicking a country opens its posts
-// (CountryPosts, shown by the story map).
+// MHEWS trackers, one per kind of post in the MHEWS impact database. Each shades
+// every country's EEZ (public/pacific-eez.json) by its most recent post of that
+// kind: the warning tracker by hazard posts, the impact tracker by impact
+// posts, each on its own colours. Clicking a country opens its posts (CountryPosts, shown
+// by the story map).
 
 const ADMIN_LOGIN_URL = "https://opmthredds.gem.spc.int/mhews/admin";
 
+// Both trackers draw from the one source, each with its own pair of layers
 const SOURCE = "mhews-eez";
-const FILL_LAYER = "mhews-impact";
-const SELECTED_LAYER = "mhews-impact-selected";
 const NO_POSTS = "rgba(0, 0, 0, 0)";
 
 const REFRESH_MS = 5 * 60 * 1000;
 // Re-colour between fetches so a country changes class as its latest post ages
 const RECOLOR_MS = 60 * 1000;
 
-const LEGEND = [WARNING_CLASS, ...RECENCY_CLASSES].map(({ label, color }) => ({
-  label,
-  color,
-  box: true,
-}));
-
-/** Fill colour per EEZ (`code` is alpha-2), from each country's posts. */
-function fillColor(countries: CountryStatus[]): ExpressionSpecification | string {
+/** Fill colour per EEZ (`code` is alpha-2), from each country's posts of that kind. */
+function fillColor(
+  countries: CountryStatus[],
+  classification: Classification,
+): ExpressionSpecification | string {
   const now = Date.now();
   const pairs = countries.flatMap((country) => {
     const code = iso2(country.iso);
-    const color = countryColor(country, now);
+    const color = countryColor(country, classification, now);
     return code && color ? [code, color] : [];
   });
   return pairs.length
@@ -59,6 +57,8 @@ export type MhewsCountry = { iso: string; name: string };
 type Props = {
   map: MaplibreMap | null;
   title: string;
+  /** The kind of post this tracker maps: hazard (warnings) or impact */
+  classification: Classification;
   visible: boolean;
   onVisibleChange?: (visible: boolean) => void;
   radioGroup?: string;
@@ -70,12 +70,15 @@ type Props = {
 export default function MhewsLayerControl({
   map,
   title,
+  classification,
   visible,
   onVisibleChange,
   radioGroup,
   selected,
   onSelect,
 }: Props) {
+  const FILL_LAYER = `mhews-${classification}`;
+  const SELECTED_LAYER = `mhews-${classification}-selected`;
   const [countries, setCountries] = useState<CountryStatus[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
@@ -144,19 +147,19 @@ export default function MhewsLayerControl({
         if (map.getLayer(id)) map.removeLayer(id);
       }
     };
-  }, [map]);
+  }, [map, FILL_LAYER, SELECTED_LAYER]);
 
   useEffect(() => {
     for (const id of [FILL_LAYER, SELECTED_LAYER]) {
       if (map?.getLayer(id))
         map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
     }
-  }, [map, visible]);
+  }, [map, visible, FILL_LAYER, SELECTED_LAYER]);
 
   useEffect(() => {
     if (map?.getLayer(FILL_LAYER) && countries)
-      map.setPaintProperty(FILL_LAYER, "fill-color", fillColor(countries));
-  }, [map, countries, tick]);
+      map.setPaintProperty(FILL_LAYER, "fill-color", fillColor(countries, classification));
+  }, [map, countries, classification, tick, FILL_LAYER]);
 
   useEffect(() => {
     if (map?.getLayer(SELECTED_LAYER))
@@ -165,14 +168,14 @@ export default function MhewsLayerControl({
         ["get", "code"],
         (selected && iso2(selected)) ?? "",
       ]);
-  }, [map, selected]);
+  }, [map, selected, SELECTED_LAYER]);
 
-  // Click a country with posts for its card; a zone without posts closes it.
+  // Click a country with posts of this kind for its card; a zone without any closes it.
   useEffect(() => {
     if (!map || !visible || !countries) return;
     const countryAt = (e: MapLayerMouseEvent) => {
       const code = e.features?.[0]?.properties?.code;
-      return countries.find((c) => c.latestPostAt && iso2(c.iso) === code);
+      return countries.find((c) => latestAt(c, classification) && iso2(c.iso) === code);
     };
     const onClick = (e: MapLayerMouseEvent) => {
       const country = countryAt(e);
@@ -190,11 +193,16 @@ export default function MhewsLayerControl({
       map.off("mousemove", FILL_LAYER, onMove);
       map.off("mouseleave", FILL_LAYER, onLeave);
     };
-  }, [map, visible, countries, onSelect]);
+  }, [map, visible, countries, classification, onSelect, FILL_LAYER]);
 
   const status = failed
     ? { text: "Could not load posts", error: true }
-    : { text: "Most recent post · click a country for its posts" };
+    : { text: `Most recent ${classification} post · click a country for its posts` };
+  const legend = legendClasses(classification).map(({ label, color }) => ({
+    label,
+    color,
+    box: true,
+  }));
 
   return (
     <LayerCard
@@ -206,7 +214,7 @@ export default function MhewsLayerControl({
       times={[]}
       time={null}
       onTimeChange={() => {}}
-      legendItems={LEGEND}
+      legendItems={legend}
       status={status}
       busy={visible && !countries && !failed}
     >

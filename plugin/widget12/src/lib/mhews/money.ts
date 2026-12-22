@@ -105,18 +105,44 @@ export type SupportTotal = {
   postIds: number[];
 };
 
+/** Amounts below this, in any currency, are prices and fees rather than support, so are left out */
+export const MIN_SUPPORT_AMOUNT = 1000;
+
+/** The amounts in a post that count as support: those of MIN_SUPPORT_AMOUNT or more */
+export const supportIn = (text: string) =>
+  moneyIn(text).filter(({ amount }) => amount >= MIN_SUPPORT_AMOUNT);
+
+/** The same for every post with the same text: such posts are one announcement posted again */
+const announcementKey = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
+
+/**
+ * Ids of posts whose text an earlier post in the list already has. supportTotals leaves their
+ * amounts out, so the posts list marks them as not added again.
+ */
+export function repeatedPostIds(posts: CountryPost[]): Set<number> {
+  const seenTexts = new Set<string>();
+  const repeats = new Set<number>();
+  for (const post of posts) {
+    const key = announcementKey(post.text);
+    if (seenTexts.has(key)) repeats.add(post.id);
+    seenTexts.add(key);
+  }
+  return repeats;
+}
+
 /**
  * Money mentioned across posts, totalled per currency, largest total first. Posts with the same
- * text are the same announcement posted again, so they are counted once.
+ * text are the same announcement posted again, so they are counted once. Amounts under
+ * MIN_SUPPORT_AMOUNT are not counted.
  */
 export function supportTotals(posts: CountryPost[]): SupportTotal[] {
   const seenTexts = new Set<string>();
   const totals = new Map<string, SupportTotal>();
   for (const post of posts) {
-    const textKey = post.text.normalize("NFKC").replace(/\s+/g, " ").trim();
+    const textKey = announcementKey(post.text);
     if (seenTexts.has(textKey)) continue;
     seenTexts.add(textKey);
-    for (const { currency, amount } of moneyIn(post.text)) {
+    for (const { currency, amount } of supportIn(post.text)) {
       const row = totals.get(currency) ?? { currency, total: 0, amounts: [], postIds: [] };
       row.total += amount;
       row.amounts.push(amount);
