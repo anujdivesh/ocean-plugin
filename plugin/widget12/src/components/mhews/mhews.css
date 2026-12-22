@@ -250,6 +250,8 @@
 
 .posts-table.summary-table .col-rank {
   width: 36px;
+  /* Two-digit ranks stay on one line */
+  white-space: nowrap;
   color: var(--fb-secondary);
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -280,6 +282,7 @@
 
 .posts-table.summary-table .col-count {
   width: 140px;
+  white-space: nowrap;
 }
 
 /* Category that opens the posts list filtered to it */
