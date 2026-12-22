@@ -255,14 +255,27 @@ export class ZarrOverlay {
     this.cachedFrames = new Map(); // "timeIndex:depthIndex" → {canvas, values}
     this._sliderTimer = null;
     this.didAutoFit = false;
-    // Cancels every zarr metadata/chunk fetch this instance has in flight —
-    // aborted in destroy(). Without this, switching layers left abandoned
-    // fetches running to completion in the background; rapid switching could
-    // pile up enough of them to exhaust the browser's per-origin connection
-    // limit, starving the *current* layer's own fetch and surfacing as a
-    // genuine "TypeError: Failed to fetch" even though nothing was really
-    // broken. Mirrors UgridOverlay's _abortController.
+    // Cancels every zarr metadata fetch this instance has in flight — aborted
+    // in destroy(). Without this, switching layers left abandoned fetches
+    // running to completion in the background; rapid switching could pile up
+    // enough of them to exhaust the browser's per-origin connection limit,
+    // starving the *current* layer's own fetch and surfacing as a genuine
+    // "TypeError: Failed to fetch" even though nothing was really broken.
+    // Mirrors UgridOverlay's _abortController. Scoped to metadata only —
+    // per-frame chunk fetches get their own controller (_frameAbortController)
+    // since they're superseded far more often, during ordinary playback.
     this._abortController = new AbortController();
+    // Aborts the previous frame's still-in-flight chunk fetch whenever a new
+    // one is requested. renderRequestId (below) already discards a stale
+    // frame's *result* if it arrives late, but on its own that leaves the
+    // underlying fetch running to completion for nothing. During playback the
+    // per-tick interval (~700ms) is routinely shorter than a Wasabi chunk
+    // fetch (no Cache-Control there, and this is a cold/uncached frame) — a
+    // few ticks in, every previous tick's unaborted fetch is still competing
+    // for the same limited per-origin connections as the frame the user is
+    // actually waiting on now, and playback stalls harder with every tick
+    // instead of just showing the current frame late.
+    this._frameAbortController = null;
 
     // UI callbacks — assign before initialize fires
     this.onTimeChange   = null;
@@ -402,7 +415,7 @@ export class ZarrOverlay {
     this.onTimeChange?.(timeLabels[0] ?? '', 0, timeCount - 1);
   }
 
-  async _fetchValues(timeIndex, depthIndex) {
+  async _fetchValues(timeIndex, depthIndex, signal) {
     await this._loadMetadata();
     const ndim = this.variableArr.shape.length;
     const selection = ndim === 4
@@ -419,20 +432,31 @@ export class ZarrOverlay {
     // Reading `.data` directly here silently produced a fully-transparent
     // (all-NaN-looking) raster instead of throwing, since JS lets you index
     // arbitrarily off the end of a nested array without erroring.
-    const raw = await this.variableArr.get(selection).then(r => r.flatten());
+    // storeOptions flows down to every chunk fetch this selection touches
+    // (zarr.js's chunkGetItem -> HTTPStore.getItem spreads it over the
+    // store's own fetchOptions), so this signal — not the store's original
+    // metadata-time one — is what actually governs cancellation here.
+    const raw = await this.variableArr.get(selection, { storeOptions: { signal } }).then(r => r.flatten());
     return applyScaleOffset(raw, this.varAttrs);
   }
 
   async _renderFrame(timeIndex) {
     if (!this.mounted) return;
     const requestId = ++this.renderRequestId;
+    // This frame supersedes whatever the previous call was waiting on —
+    // cancel its chunk fetch rather than letting it run to completion unused.
+    // See _frameAbortController's constructor comment for why this matters
+    // specifically during playback.
+    this._frameAbortController?.abort();
     const depthIndex = this.depthIndex ?? 0;
     const cacheKey = `${timeIndex}:${depthIndex}`;
     this.onLoadingChange?.(true);
     try {
       let cached = this.cachedFrames.get(cacheKey);
       if (!cached) {
-        const values = await this._fetchValues(timeIndex, depthIndex);
+        const frameAbort = new AbortController();
+        this._frameAbortController = frameAbort;
+        const values = await this._fetchValues(timeIndex, depthIndex, frameAbort.signal);
         if (!this.mounted || requestId !== this.renderRequestId) return;
         const { latData, lonData } = this.dataset;
         let vmin = this.config.colorRange?.min ?? 0;
@@ -594,6 +618,7 @@ export class ZarrOverlay {
   destroy() {
     this.mounted = false;
     this._abortController.abort();
+    this._frameAbortController?.abort();
     this.stopPlayback();
     if (this._sliderTimer) { clearTimeout(this._sliderTimer); this._sliderTimer = null; }
     this.overlay.setProps({ layers: [] });

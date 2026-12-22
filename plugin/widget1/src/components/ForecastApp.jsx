@@ -17,7 +17,11 @@ import {
   SUITABILITY_HAZARD_COLORS,
   VESSEL_OPERATING_ENVELOPE,
   VESSEL_OPERATING_ENVELOPE_STATUS,
+  operatingEnvelopeMatchesPreset,
 } from '../lib/NiueSuitabilityOverlay';
+import EnvelopeRangeSlider from './suitability/EnvelopeRangeSlider';
+import { applyEnvelopeEdit, envelopeSliderMax } from '../domain/suitability/customEnvelopeProfiles';
+import SuitabilityReadinessCard from './suitability/SuitabilityReadinessCard';
 import AdvisoryPdfModal from './advisory/AdvisoryPdfModal';
 import UserGuide from './UserGuide';
 import LandingAreaPanel from './landingArea/LandingAreaPanel';
@@ -32,7 +36,8 @@ import {
   //StatusBar
 } from './shared/UIComponents';
 import wmsStyleManager from '../utils/WMSStyleManager';
-import { Waves, Wind, Navigation, Activity, Info, Settings, Timer, Triangle,  BadgeInfo , CloudRain, FastForward, SlidersHorizontal, FileDown, Crosshair, MapPin, Route as RouteIcon, FileText, Ship, HelpCircle, Compass } from 'lucide-react';
+import { formatZoned } from '../utils/timeZoneFormat';
+import { Waves, Wind, Navigation, Activity, Info, Settings, Timer, Triangle,  BadgeInfo , CloudRain, FastForward, SlidersHorizontal, FileDown, Crosshair, MapPin, Route as RouteIcon, FileText, Ship, HelpCircle, Loader2, Compass } from 'lucide-react';
 import FancyIcon from './FancyIcon';
 import '../styles/fancyIcons.css';
 
@@ -312,6 +317,10 @@ const ForecastApp = ({
   setSwellSourcesEnabled,
   selectedVessel = 'traditional_craft',
   setSelectedVessel,
+  suitabilityMode = 'preset',
+  setSuitabilityMode,
+  customEnvelope = null,
+  setCustomEnvelope,
   landingArea = null,
   setLandingArea,
   landingAreaPickMode = false,
@@ -334,6 +343,9 @@ const ForecastApp = ({
   runningScenarioIds = [],
   currentModelRunStart = null,
   overlayStats = null,
+  suitabilityBuffering = false,
+  suitabilityCustomSummary = null,
+  suitabilityCustomStatus = null,
   onSaveCurrentAsScenario,
   onDuplicateScenario,
   onRemoveScenario,
@@ -372,6 +384,47 @@ const ForecastApp = ({
   const suitabilityApiBase = isSuitabilitySelected ? (selectedLayerConfig?.apiBase ?? '') : '';
   const selectedVesselMeta = VESSEL_CLASSES.find((v) => v.value === selectedVessel) ?? VESSEL_CLASSES[0];
   const selectedVesselEnvelope = VESSEL_OPERATING_ENVELOPE[selectedVessel] ?? null;
+  const isCustomEnvelope = suitabilityMode === 'custom';
+  // What the map is actually rendering right now, regardless of mode —
+  // a vessel without saved custom values starts at its own preset, while a
+  // previously edited vessel restores only that vessel's session profile.
+  const effectiveEnvelope = isCustomEnvelope
+    ? { ...selectedVesselEnvelope, ...(customEnvelope ?? {}) }
+    : selectedVesselEnvelope;
+  const customEnvelopeChanged = isCustomEnvelope
+    && !operatingEnvelopeMatchesPreset(selectedVessel, effectiveEnvelope);
+
+  // Slider track range scales to the selected vessel's own preset (not the
+  // live-editing effectiveEnvelope — that would make the track grow while
+  // dragging its own upper handle, a moving-goalpost feel) rather than one
+  // fixed 0-40kt/0-5m range for every vessel. Without this, Traditional
+  // Craft's entire meaningful range (0-12kt) sits inside the first 30% of
+  // the same track Larger Vessels uses out to 25kt+, making fine control
+  // cramped for smaller vessel classes specifically.
+  const { windMax: windSliderMax, waveMax: waveSliderMax } = envelopeSliderMax(selectedVessel);
+
+  // One formatter used by both the Preset read-only numbers and the Custom
+  // sliders' readout — without this, a vessel preset with a whole-number
+  // wave value (e.g. 1.0, stored by JS as 1) prints "1 m" in Preset mode
+  // but "1.0 m" in Custom mode for the exact same value.
+  const formatWave = useCallback((v) => `${v.toFixed(1)} m`, []);
+  const formatWind = useCallback((v) => `${Math.round(v)} kt`, []);
+
+  const enableCustomEnvelope = useCallback(() => {
+    setSuitabilityMode?.('custom');
+  }, [setSuitabilityMode]);
+
+  const resetCustomEnvelope = useCallback(() => {
+    setCustomEnvelope?.(null);
+  }, [setCustomEnvelope]);
+
+  // Clamping, caution < avoid push-along and step rounding live in
+  // domain/suitability/customEnvelopeProfiles.js (applyEnvelopeEdit), which
+  // keeps every result acceptable to NiueSuitabilityOverlay's
+  // resolveOperatingEnvelope.
+  const updateCustomEnvelope = useCallback((field, value) => {
+    setCustomEnvelope?.((prev) => applyEnvelopeEdit(selectedVessel, prev, field, value));
+  }, [selectedVessel, setCustomEnvelope]);
 
   // A dominant single-class summary renders most/all of the raster tile as one
   // flat color (e.g. mostly "Avoid"), which can read as visually indistinguishable
@@ -381,7 +434,40 @@ const ForecastApp = ({
   // no gradient, so even a ~80% dominant class can visually look "flat" to a
   // viewer — the threshold is set well below 100% to match that perception.
   const DOMINANT_HAZARD_THRESHOLD_PERCENT = 75;
-  const selectedVesselSummary = vesselSuitabilitySummaries[selectedVessel] ?? null;
+
+  // vesselIconHazards/vesselSuitabilitySummaries always come from the
+  // backend's preset-vessel summary endpoint, regardless of Preset/Custom
+  // mode — so on their own they'd show every vessel's badge (including the
+  // one actually being edited) using its fixed preset thresholds even while
+  // the map paints the user's custom envelope. Override just the selected
+  // vessel's entry from the live grid-derived summary the dynamic overlay
+  // fires (see NiueSuitabilityDynamicOverlay's onSummaryChange) so its badge
+  // and percentages agree with what Custom mode is actually showing on the
+  // map — the other three vessels stay preset-based since custom envelope
+  // only ever applies to whichever vessel is currently selected.
+  const effectiveVesselSummaries = useMemo(() => {
+    if (!isCustomEnvelope) return vesselSuitabilitySummaries;
+    const summaries = { ...vesselSuitabilitySummaries };
+    if (suitabilityCustomSummary) {
+      summaries[selectedVessel] = normaliseVesselSummaryForIcon(suitabilityCustomSummary);
+    } else {
+      delete summaries[selectedVessel];
+    }
+    return summaries;
+  }, [vesselSuitabilitySummaries, isCustomEnvelope, suitabilityCustomSummary, selectedVessel]);
+
+  const effectiveVesselIconHazards = useMemo(() => {
+    if (!isCustomEnvelope) return vesselIconHazards;
+    const hazards = { ...vesselIconHazards };
+    if (suitabilityCustomSummary) {
+      hazards[selectedVessel] = deriveVesselIconHazard(suitabilityCustomSummary);
+    } else {
+      delete hazards[selectedVessel];
+    }
+    return hazards;
+  }, [vesselIconHazards, isCustomEnvelope, suitabilityCustomSummary, selectedVessel]);
+
+  const selectedVesselSummary = effectiveVesselSummaries[selectedVessel] ?? null;
   const dominantSuitabilityHazard = (() => {
     if (!selectedVesselSummary) return null;
     const { warning_percent: warn, caution_percent: caution, suitable_percent: suitable } = selectedVesselSummary;
@@ -404,6 +490,13 @@ const ForecastApp = ({
 
     let cancelled = false;
     const base = suitabilityApiBase.replace(/\/$/, '');
+
+    // Scrubbing the timeline or holding play fires this effect on every
+    // sliderIndex tick — without a debounce, each tick starts its own batch
+    // of requests (up to one per vessel class, see the fallback below) that
+    // outlives the next tick's own batch, piling up concurrent fetches for
+    // timesteps the user has already scrubbed past.
+    const ICON_HAZARD_DEBOUNCE_MS = 250;
 
     const fetchJson = async (url) => {
       const response = await fetch(url);
@@ -451,9 +544,10 @@ const ForecastApp = ({
       }
     };
 
-    loadIconHazards();
+    const timer = setTimeout(loadIconHazards, ICON_HAZARD_DEBOUNCE_MS);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [isSuitabilitySelected, sliderIndex, suitabilityApiBase]);
 
@@ -922,7 +1016,8 @@ const ForecastApp = ({
                   </div>
                 ))}
               </div>
-              {dominantSuitabilityHazard && showSuitabilityHazardInfo && (
+              {dominantSuitabilityHazard && showSuitabilityHazardInfo
+                && (!isCustomEnvelope || suitabilityCustomStatus?.status === 'ready') && (
                 <div
                   className="marine-legend-suitability-note"
                   style={{
@@ -934,11 +1029,13 @@ const ForecastApp = ({
                     color: 'rgba(255,255,255,0.85)',
                   }}
                 >
-                  Confirmed forecast: {Math.round(dominantSuitabilityHazard.pct)}% of the visible area is{' '}
+                  {isCustomEnvelope ? 'Map + point what-if estimate' : 'Vessel-preset forecast'}:{' '}
+                  {Math.round(dominantSuitabilityHazard.pct)}% of the valid forecast grid is{' '}
                   <strong style={{ color: SUITABILITY_HAZARD_COLORS[dominantSuitabilityHazard.hazardVal] }}>
                     {SUITABILITY_MAP_HAZARD_LABELS[dominantSuitabilityHazard.hazardVal]}
                   </strong>{' '}
-                  for {selectedVesselMeta?.label ?? 'this vessel'} — this is model data, not a display error.
+                  for {selectedVesselMeta?.label ?? 'this vessel'} — conditions come from the forecast model;
+                  classification uses {isCustomEnvelope ? 'your client-side wind/wave thresholds' : 'the configured vessel preset'}.
                 </div>
               )}
               <OceanStationsLegend stations={oceanStations} onSelect={onOceanStationSelect} />
@@ -1457,7 +1554,10 @@ const ForecastApp = ({
                   </div>
                   <div className="map-display-option__segmented suitability-vessel-grid" role="radiogroup" aria-label="Vessel class" onKeyDown={handleSegmentedKeyDown}>
                     {VESSEL_CLASSES.map((v) => {
-                      const iconHazard = vesselIconHazards[v.value] ?? 0;
+                      const customHazardUnavailable = isCustomEnvelope
+                        && selectedVessel === v.value
+                        && !suitabilityCustomSummary;
+                      const iconHazard = effectiveVesselIconHazards[v.value] ?? 0;
                       const iconSrc = getVesselSelectorIconSrc(v.value, iconHazard);
                       return (
                       <button
@@ -1469,7 +1569,11 @@ const ForecastApp = ({
                         onClick={() => setSelectedVessel?.(v.value)}
                       >
                         <span className="suitability-vessel-card__top">
-                          {iconSrc ? (
+                          {customHazardUnavailable && suitabilityCustomStatus?.status === 'loading' ? (
+                            <Loader2 size={13} className="update-spinner" aria-hidden="true" />
+                          ) : customHazardUnavailable ? (
+                            <Ship size={13} aria-hidden="true" />
+                          ) : iconSrc ? (
                             <img
                               src={iconSrc}
                               alt=""
@@ -1502,7 +1606,131 @@ const ForecastApp = ({
                     {VESSEL_OPERATING_ENVELOPE_STATUS}
                   </div>
                 </div>
+                <SuitabilityReadinessCard
+                  apiBase={suitabilityApiBase}
+                  selectedVessel={selectedVessel}
+                  forecastTimeLabel={currentSliderDate ? formatZoned(currentSliderDate, timeDisplayZone) : null}
+                />
                 </>
+              )}
+
+              {/* ── Wind/wave classification basis ── The vessel domain object
+                   also contains daylight/offshore/landing guidance, none of
+                   which this editor evaluates. Name this control for the two
+                   inputs it actually changes rather than implying it edits the
+                   vessel's complete operating envelope. */}
+              {isSuitabilitySelected && effectiveEnvelope && (
+                <div className="map-display-option suitability-control-card suitability-control-card--envelope">
+                  <div className="suitability-control-card__header">
+                    <div className="map-display-option__label">Wind &amp; wave classification</div>
+                    {isCustomEnvelope && suitabilityCustomStatus?.status === 'error' ? (
+                      <span className="suitability-envelope-error-label" role="alert">
+                        Custom map unavailable
+                      </span>
+                    ) : isCustomEnvelope && (
+                      suitabilityBuffering || suitabilityCustomStatus?.status === 'loading'
+                    ) ? (
+                      <span
+                        className="suitability-envelope-buffering"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <Loader2 size={12} className="update-spinner" />
+                        Updating custom map…
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <div
+                    className="map-display-option__segmented"
+                    role="radiogroup"
+                    aria-label="Suitability classification basis"
+                    onKeyDown={handleSegmentedKeyDown}
+                  >
+                    <button
+                      type="button"
+                      className={`map-display-option__btn${!isCustomEnvelope ? ' map-display-option__btn--active' : ''}`}
+                      role="radio"
+                      aria-checked={!isCustomEnvelope}
+                      onClick={() => setSuitabilityMode?.('preset')}
+                    >
+                      Vessel preset
+                    </button>
+                    <button
+                      type="button"
+                      className={`map-display-option__btn${isCustomEnvelope ? ' map-display-option__btn--active' : ''}`}
+                      role="radio"
+                      aria-checked={isCustomEnvelope}
+                      onClick={enableCustomEnvelope}
+                    >
+                      Map + point what-if
+                    </button>
+                  </div>
+
+                  <div className={`suitability-envelope-scope${isCustomEnvelope ? ' suitability-envelope-scope--custom' : ''}`}>
+                    {isCustomEnvelope
+                      ? `User-defined estimate for ${selectedVesselMeta?.label ?? 'this vessel'}. Applies to the map and point inspection only; Landing, Route, comparisons, and advisory exports continue to use the vessel preset.`
+                      : 'Uses the configured wind/wave thresholds for the selected vessel across the suitability tools.'}
+                  </div>
+
+                  {isCustomEnvelope && suitabilityCustomStatus?.status === 'error' && (
+                    <div className="suitability-envelope-error" role="alert">
+                      The selected forecast frame could not be loaded. The previous frame may remain visible,
+                      but point inspection is paused so it cannot be reported as current.
+                    </div>
+                  )}
+
+                  {!isCustomEnvelope ? (
+                    <>
+                      <div className="suitability-control-card__subtext">
+                        Caution — Wind {formatWind(effectiveEnvelope.cautionWindKt)} · Wave {formatWave(effectiveEnvelope.cautionWaveHeightM)}
+                      </div>
+                      <div className="suitability-control-card__subtext">
+                        Avoid — Wind {formatWind(effectiveEnvelope.maxWindKt)} · Wave {formatWave(effectiveEnvelope.maxWaveHeightM)}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <EnvelopeRangeSlider
+                        label="Wind"
+                        unit="kt"
+                        min={0}
+                        max={windSliderMax}
+                        step={1}
+                        cautionValue={effectiveEnvelope.cautionWindKt}
+                        avoidValue={effectiveEnvelope.maxWindKt}
+                        onCautionChange={(v) => updateCustomEnvelope('cautionWindKt', v)}
+                        onAvoidChange={(v) => updateCustomEnvelope('maxWindKt', v)}
+                        formatValue={formatWind}
+                      />
+                      <EnvelopeRangeSlider
+                        label="Wave"
+                        unit="m"
+                        min={0}
+                        max={waveSliderMax}
+                        step={0.1}
+                        cautionValue={effectiveEnvelope.cautionWaveHeightM}
+                        avoidValue={effectiveEnvelope.maxWaveHeightM}
+                        onCautionChange={(v) => updateCustomEnvelope('cautionWaveHeightM', v)}
+                        onAvoidChange={(v) => updateCustomEnvelope('maxWaveHeightM', v)}
+                        formatValue={formatWave}
+                      />
+                      <div className="suitability-envelope-actions">
+                        <button
+                          type="button"
+                          className="map-display-option__btn"
+                          disabled={!customEnvelopeChanged}
+                          onClick={resetCustomEnvelope}
+                        >
+                          Restore preset values
+                        </button>
+                        <span className="suitability-control-card__subtext">
+                          Custom values are kept separately for each vessel during this session.
+                        </span>
+                      </div>
+                    </>
+                  )}
+                </div>
               )}
 
               {/* ── Suitability workflow tabs ── Point (default map click) / Landing
@@ -1553,6 +1781,7 @@ const ForecastApp = ({
                   >
                     <div className="map-display-option__hint suitability-tool-panel__hint">
                       Click the map to inspect the current forecast suitability class for {selectedVesselMeta?.label ?? 'the selected vessel'} at a specific point.
+                      {isCustomEnvelope && ' This result uses the Map + point what-if thresholds.'}
                     </div>
                   </div>
 
@@ -1563,6 +1792,11 @@ const ForecastApp = ({
                     hidden={suitabilityTab !== 'landing'}
                     className="suitability-tool-panel"
                   >
+                    {isCustomEnvelope && (
+                      <div className="suitability-tool-panel__basis" role="status">
+                        Vessel preset thresholds — custom what-if values do not alter landing-area classifications.
+                      </div>
+                    )}
                     <LandingAreaPanel
                       landingArea={landingArea}
                       setLandingArea={setLandingArea}
@@ -1578,6 +1812,11 @@ const ForecastApp = ({
                     hidden={suitabilityTab !== 'route'}
                     className="suitability-tool-panel"
                   >
+                    {isCustomEnvelope && (
+                      <div className="suitability-tool-panel__basis" role="status">
+                        Vessel preset thresholds — route results and saved comparisons remain backend-classified.
+                      </div>
+                    )}
                     <RouteForecastControls
                       routePoints={routePoints}
                       routePickMode={routePickMode}
@@ -1617,6 +1856,11 @@ const ForecastApp = ({
                     hidden={suitabilityTab !== 'advisory'}
                     className="suitability-tool-panel"
                   >
+                    {isCustomEnvelope && (
+                      <div className="suitability-tool-panel__basis" role="status">
+                        Vessel preset thresholds — advisory maps and statistics exclude the custom preview.
+                      </div>
+                    )}
                     <div className="map-display-option__hint suitability-tool-panel__hint">
                       Generate a PDF advisory for {selectedVesselMeta?.label ?? 'the selected vessel'} using the current forecast window.
                     </div>
@@ -1718,6 +1962,7 @@ const ForecastApp = ({
         timeIndex={sliderIndex}
         validTime={currentSliderDate?.toISOString?.() ?? null}
         selectedVessel={selectedVessel}
+        suitabilityMode={suitabilityMode}
         suitabilityBaseUrl={ALL_LAYERS.find((l) => l.sourceType === 'niue-suitability-raster')?.apiBase ?? ''}
         mapInstance={mapInstance}
         landingArea={landingArea}

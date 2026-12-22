@@ -188,10 +188,12 @@ function RiskDetailsPanel({ data, isDarkMode = false, currentSliderDate, onTimeS
     }
 
     let serverSaved = false;
+    let needsLogin = false;
     try {
       await saveRiskThresholdOverride(pointId, minor, moderate);
       serverSaved = true;
     } catch (error) {
+      needsLogin = error?.status === 401 || error?.status === 403;
       console.error('Failed to save risk thresholds to server (kept as a local-only draft):', error);
     }
 
@@ -205,6 +207,8 @@ function RiskDetailsPanel({ data, isDarkMode = false, currentSliderDate, onTimeS
     if (serverSaved) {
       onThresholdsSaved?.(pointId);
       setSaveOutcome('server');
+    } else if (needsLogin) {
+      setSaveOutcome('login');
     } else if (localSaved) {
       setSaveOutcome('local');
     } else {
@@ -337,7 +341,7 @@ function RiskDetailsPanel({ data, isDarkMode = false, currentSliderDate, onTimeS
           <button
             type="button"
             className={
-              `risk-threshold-save${saveFlash ? ` risk-threshold-save--flash risk-threshold-save--${saveOutcome}` : ''}`
+              `risk-threshold-save${saveFlash ? ` risk-threshold-save--flash risk-threshold-save--${saveOutcome === 'login' ? 'failed' : saveOutcome}` : ''}`
             }
             onClick={saveThresholds}
             disabled={!thresholdsValid || point?.id == null || isSaving}
@@ -356,7 +360,9 @@ function RiskDetailsPanel({ data, isDarkMode = false, currentSliderDate, onTimeS
                   ? 'Saved locally'
                   : saveFlash && saveOutcome === 'failed'
                     ? 'Save failed'
-                    : 'Save'}
+                    : saveFlash && saveOutcome === 'login'
+                      ? 'Log in to save'
+                      : 'Save'}
           </button>
         </div>
         {saveFlash && saveOutcome === 'local' && (
@@ -368,6 +374,12 @@ function RiskDetailsPanel({ data, isDarkMode = false, currentSliderDate, onTimeS
         {saveFlash && saveOutcome === 'failed' && (
           <span className="risk-threshold-warning risk-threshold-save-note risk-threshold-save-note--error">
             Couldn't save — check your connection and try again.
+          </span>
+        )}
+        {saveFlash && saveOutcome === 'login' && (
+          <span className="risk-threshold-warning risk-threshold-save-note risk-threshold-save-note--error">
+            Not saved — changing thresholds needs an ocean plugin login. Open this widget from the portal while
+            logged in, then save again.
           </span>
         )}
       </div>

@@ -37,3 +37,11 @@ pdf-samples/
 # local tool caches
 .jython_cache/
 __pycache__/
+
+# local scratch files kept outside version control
+/main.py
+/AGENTS.md
+/Recording *
+/*.kmz
+/2011_phc_cok_eaid_4326.geojson
+/cok_districts_4326.geojson

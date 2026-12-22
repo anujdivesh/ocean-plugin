@@ -11,6 +11,7 @@ import useInundationThresholds from '../hooks/useInundationThresholds';
 import { useLandingAreaTimeseries } from '../hooks/useLandingAreaTimeseries';
 import { useSeaLevelTimeseries } from '../hooks/useSeaLevelTimeseries';
 import { fetchRouteForecast, parseRouteFile, parseAsUtcWallClock } from '../services/routeForecastService';
+import { getCustomEnvelopeForVessel, updateCustomEnvelopeForVessel } from '../domain/suitability/customEnvelopeProfiles';
 import {
   MAX_SCENARIOS,
   createScenario,
@@ -75,6 +76,19 @@ function Home() {
   const [particleQuality, setParticleQuality] = useState('balanced');
   const [swellSourcesEnabled, setSwellSourcesEnabled] = useState(false);
   const [selectedVessel, setSelectedVessel] = useState('traditional_craft');
+  // 'preset' | 'custom' — Preset uses VESSEL_OPERATING_ENVELOPE[selectedVessel]
+  // as-is; Custom lets the operator override individual caution/avoid
+  // thresholds. Profiles are keyed by vessel so permissive limits from a
+  // larger vessel can never leak into a traditional or very small craft when
+  // the vessel selector changes.
+  const [suitabilityMode, setSuitabilityMode] = useState('preset');
+  const [customEnvelopesByVessel, setCustomEnvelopesByVessel] = useState({});
+  const customEnvelope = getCustomEnvelopeForVessel(customEnvelopesByVessel, selectedVessel);
+  const setCustomEnvelope = useCallback((update) => {
+    setCustomEnvelopesByVessel((profiles) => (
+      updateCustomEnvelopeForVessel(profiles, selectedVessel, update)
+    ));
+  }, [selectedVessel]);
   const [showBottomCanvas, setShowBottomCanvas] = useState(false);
   const [bottomCanvasData, setBottomCanvasData] = useState(null);
   const [showBuoyCanvas, setShowBuoyCanvas] = useState(false);
@@ -226,6 +240,9 @@ function Home() {
     loading,
     error: overlayError,
     overlayStats,
+    suitabilityBuffering,
+    suitabilityCustomSummary,
+    suitabilityCustomStatus,
     depthLevels,
     fitBounds,
     setBasemap,
@@ -257,6 +274,8 @@ function Home() {
     particleQuality,
     swellSourcesEnabled,
     selectedVessel,
+    suitabilityMode,
+    customEnvelope,
     landingAreaPickMode,
     onLandingAreaPick: handleLandingAreaPick,
     routePickMode,
@@ -672,6 +691,10 @@ function Home() {
         setSwellSourcesEnabled={setSwellSourcesEnabled}
         selectedVessel={selectedVessel}
         setSelectedVessel={setSelectedVessel}
+        suitabilityMode={suitabilityMode}
+        setSuitabilityMode={setSuitabilityMode}
+        customEnvelope={customEnvelope}
+        setCustomEnvelope={setCustomEnvelope}
         currentSliderDate={currentSliderDate}
         capTime={capTime}
         forecastEndTime={forecastEndTime}
@@ -679,6 +702,9 @@ function Home() {
         timeDisplayZone={timeDisplayZone}
         setTimeDisplayZone={setTimeDisplayZone}
         overlayStats={overlayStats}
+        suitabilityBuffering={suitabilityBuffering}
+        suitabilityCustomSummary={suitabilityCustomSummary}
+        suitabilityCustomStatus={suitabilityCustomStatus}
         activeLayers={activeLayers}
         setActiveLayers={setActiveLayers}
         mapRef={mapRef}
