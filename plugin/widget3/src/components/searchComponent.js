@@ -6,6 +6,9 @@ import animationData from './live.json';
 
 const MapWithNoSSR = lazy(() => import('./realtime_search_map'));
 
+// Monitoring type IDs hidden from this widget (12 = Ships)
+const EXCLUDED_TYPE_IDS = [12];
+
 export default function SearchComponent({
     selectedStations,
     setSelectedStations,
@@ -37,7 +40,7 @@ export default function SearchComponent({
                 const res = await fetch('https://ocean-obs-api.spc.int/insitu/types/');
                 if(!res.ok) throw new Error('Failed to fetch monitoring types');
                 const data = await res.json();
-                setMonitoringTypes(data);
+                setMonitoringTypes(data.filter(t => !EXCLUDED_TYPE_IDS.includes(t.id)));
             } catch(e){
                 setTypesError(e.message);
             } finally {
@@ -65,7 +68,7 @@ export default function SearchComponent({
                 const res = await fetch('https://ocean-obs-api.spc.int/insitu/stations/');
                 if(!res.ok) throw new Error('Failed to fetch stations');
                 const data = await res.json();
-                const active = data.filter(s => s.is_active);
+                const active = data.filter(s => s.is_active && !EXCLUDED_TYPE_IDS.includes(s.type_id));
                 // Do NOT pre-fetch countries; defer until station selection (lazy load)
                 const mapped = active.map(s => ({
                     id: s.id, // numeric station id needed for timeseries endpoint
