@@ -232,6 +232,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Columns size to their content, so no value can cross a column line; the category takes
+   what is left and wraps */
+.posts-table.summary-table {
+  table-layout: auto;
+}
+
 .posts-table.summary-table th {
   padding: 6px 10px;
 }
@@ -250,14 +256,14 @@
 }
 
 .posts-table.summary-table .col-updated {
-  /* Fits the longest value, "59 minutes ago", at 15px plus the cell padding */
-  width: 136px;
+  /* As narrow as its longest value */
+  width: 1%;
   color: var(--fb-secondary);
   white-space: nowrap;
 }
 
 .posts-table.summary-table .col-support {
-  width: 124px;
+  width: 1%;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -300,6 +306,8 @@
 /* Bar length and depth of colour both follow the count: pale blue for few, stronger blue for most */
 .summary-bar {
   display: flex;
+  /* Keeps the column wide enough for the bar under the content-sized layout */
+  min-width: 120px;
   align-items: center;
   gap: 8px;
   font-variant-numeric: tabular-nums;
@@ -461,6 +469,8 @@
   padding: 14px 12px;
   border-bottom: 1px solid var(--fb-chip);
   vertical-align: top;
+  /* A long word breaks inside its cell instead of running over the column line */
+  overflow-wrap: anywhere;
 }
 
 /* Vertical rules between columns */
@@ -488,7 +498,7 @@
 }
 
 .posts-table .col-status {
-  width: 116px;
+  width: 132px;
 }
 
 .status-list {
@@ -509,6 +519,10 @@
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;
+  /* Longer than the column: cut with an ellipsis, as the keyword pills are */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Most serious first: red, orange, yellow, then the calmer colours */
