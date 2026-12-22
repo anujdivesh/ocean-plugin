@@ -250,7 +250,8 @@
 }
 
 .posts-table.summary-table .col-updated {
-  width: 100px;
+  /* Fits the longest value, "59 minutes ago", at 15px plus the cell padding */
+  width: 136px;
   color: var(--fb-secondary);
   white-space: nowrap;
 }
