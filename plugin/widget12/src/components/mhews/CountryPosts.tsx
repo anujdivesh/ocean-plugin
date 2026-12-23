@@ -234,7 +234,7 @@ const TABS: { value: Tab; label: string }[] = [
 
 /** What each kind of post is called on the card: hazard posts are the warning tracker's */
 const KIND_NAMES: Record<CountryPost["classification"], string> = {
-  hazard: "warning",
+  hazard: "hazard",
   impact: "impact",
 };
 

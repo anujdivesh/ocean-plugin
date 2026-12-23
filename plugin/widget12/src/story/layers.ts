@@ -490,7 +490,7 @@ export const STORY_LAYERS: StoryLayer[] = [
     id: "mhews-warning",
     group: "impact",
     kind: "mhews",
-    title: "ENSO – Warning Tracker",
+    title: "ENSO – Hazard Tracker",
     classification: "hazard",
   },
   {
